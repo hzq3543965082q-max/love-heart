@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>华华 ❤</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a0a;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    overflow: hidden;
+    font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  }
+  canvas { display: block; }
+  .name-overlay {
+    position: absolute;
+    bottom: 12%;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #ff4d6d;
+    font-size: 2.2rem;
+    font-weight: bold;
+    text-shadow: 0 0 20px #ff4d6d, 0 0 40px #ff1744, 0 0 60px #ff1744;
+    animation: glow 1.5s ease-in-out infinite alternate;
+    letter-spacing: 0.3em;
+    pointer-events: none;
+    user-select: none;
+  }
+  @keyframes glow {
+    from { text-shadow: 0 0 20px #ff4d6d, 0 0 40px #ff1744, 0 0 60px #ff1744; }
+    to   { text-shadow: 0 0 30px #ff8fa3, 0 0 60px #ff4d6d, 0 0 90px #ff1744, 0 0 120px #c9184a; }
+  }
+  .subtitle {
+    position: absolute;
+    bottom: 6%;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #ff8fa3;
+    font-size: 0.95rem;
+    letter-spacing: 0.15em;
+    animation: fadeInOut 3s ease-in-out infinite;
+    pointer-events: none;
+    user-select: none;
+  }
+  @keyframes fadeInOut {
+    0%, 100% { opacity: 0.4; }
+    50%      { opacity: 1; }
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="name-overlay">华 华</div>
+<div class="subtitle">♥ 每一颗粒子都在诉说我对你的思念 ♥</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+let w, h;
+
+function resize() {
+  w = canvas.width  = window.innerWidth;
+  h = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ── Heart shape math ──
+// Parametric heart curve: x = 16 sin³(t), y = 13cos(t) - 5cos(2t) - 2cos(3t) - cos(4t)
+function heartX(t) { return 16 * Math.pow(Math.sin(t), 3); }
+function heartY(t) { return 13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t); }
+
+const PARTICLE_COUNT = 600;
+const particles = [];
+const scale = Math.min(w, h) / 32;
+
+// Color palette: reds, pinks, warm tones
+const colors = [
+  '#ff1744', '#ff4d6d', '#ff8fa3', '#ffb3c6',
+  '#c9184a', '#e91e63', '#f06292', '#f48fb1',
+  '#ff5252', '#ff4081', '#ff80ab', '#ff4081',
+  '#d50000', '#ff6e7f', '#ff99ac', '#e57373',
+];
+
+class Particle {
+  constructor() {
+    this.reset();
+    // stagger start positions so particles arrive gradually
+    this.progress = Math.random();
+    this.speed = 0.002 + Math.random() * 0.006;
+  }
+
+  reset() {
+    // Random angle
+    this.t = Math.random() * Math.PI * 2;
+    // Base heart coordinate
+    const hx = heartX(this.t);
+    const hy = heartY(this.t);
+    // Add some random spread so the heart has thickness
+    const spread = 0.4 + Math.random() * 1.6;
+    const angle = Math.random() * Math.PI * 2;
+    this.targetX = hx + Math.cos(angle) * spread;
+    this.targetY = hy + Math.sin(angle) * spread * 0.9;
+    // Start from a random position around the heart
+    this.x = (Math.random() - 0.5) * w;
+    this.y = (Math.random() - 0.5) * h;
+    this.size = 0.5 + Math.random() * 2.5;
+    this.color = colors[Math.floor(Math.random() * colors.length)];
+    this.alpha = 0.6 + Math.random() * 0.4;
+    this.progress = 0;
+    this.speed = 0.002 + Math.random() * 0.006;
+  }
+
+  update() {
+    if (this.progress < 1) {
+      this.progress += this.speed;
+    }
+    // Ease out cubic
+    const t = 1 - Math.pow(1 - Math.min(this.progress, 1), 3);
+    const cx = w / 2 + this.targetX * scale;
+    const cy = h / 2 - this.targetY * scale;
+    this.x += (cx - this.x) * 0.03;
+    this.y += (cy - this.y) * 0.03;
+
+    // Gentle floating motion when settled
+    if (this.progress >= 1) {
+      this.x += (Math.sin(Date.now() * 0.001 + this.t * 10) * 0.15);
+      this.y += (Math.cos(Date.now() * 0.0013 + this.t * 10) * 0.15);
+    }
+
+    // Reset particle that strays too far
+    const dx = this.x - w / 2;
+    const dy = this.y - h / 2;
+    if (Math.abs(dx) > w || Math.abs(dy) > h) {
+      this.reset();
+    }
+  }
+
+  draw(ctx) {
+    ctx.save();
+    ctx.globalAlpha = this.alpha;
+    ctx.fillStyle = this.color;
+    ctx.shadowColor = this.color;
+    ctx.shadowBlur = this.size * 4;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+// Initialize particles
+for (let i = 0; i < PARTICLE_COUNT; i++) {
+  particles.push(new Particle());
+}
+
+// ── Background stars ──
+const stars = [];
+for (let i = 0; i < 80; i++) {
+  stars.push({
+    x: Math.random() * w,
+    y: Math.random() * h,
+    r: Math.random() * 1.2,
+    twinkle: Math.random() * Math.PI * 2,
+    speed: 0.01 + Math.random() * 0.03,
+  });
+}
+
+// ── Animation loop ──
+function animate() {
+  ctx.clearRect(0, 0, w, h);
+
+  // Draw stars
+  for (const s of stars) {
+    s.twinkle += s.speed;
+    const alpha = 0.3 + Math.sin(s.twinkle) * 0.3;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#ffffff';
+    ctx.shadowColor = '#ffffff';
+    ctx.shadowBlur = s.r * 2;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Draw particles
+  for (const p of particles) {
+    p.update();
+    p.draw(ctx);
+  }
+
+  // Occasionally respawn a few particles for continuous movement
+  if (Math.random() < 0.1) {
+    const idx = Math.floor(Math.random() * PARTICLE_COUNT);
+    particles[idx].reset();
+  }
+
+  requestAnimationFrame(animate);
+}
+
+animate();
+
+// Update scale on resize
+window.addEventListener('resize', () => {
+  resize();
+  // Update star positions
+  for (const s of stars) {
+    s.x = Math.random() * w;
+    s.y = Math.random() * h;
+  }
+});
+</script>
+</body>
+</html>
